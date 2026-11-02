@@ -238,6 +238,8 @@ async function runner(req) {
 // om någon annan än körningen lyckas anropa detta kan mejlet bara gå till ägaren.
 async function sendDigest(date) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) throw Object.assign(new Error('ogiltigt datum'), { code: 400 });
+  // Mejl bara när ägaren har slagit på det (profile/me digest.email); annars finns sammanfattningen bara i appen
+  if ((await db.doc('profile/me').get()).data()?.digest?.email !== true) throw Object.assign(new Error('mejl är avstängt'), { code: 409 });
   const ref = db.doc(`digests/${date}`);
   const d = await db.runTransaction(async tx => {
     const d = (await tx.get(ref)).data();
