@@ -370,11 +370,12 @@
       <label class="field"><span>Övrigt (roll, språk, vad Claude bör veta)</span><textarea data-f="notes" style="min-height:90px" placeholder="t.ex. Utvecklare på ett startup. Skriv på svenska."></textarea></label>
     </div>
     <div class="card">
-      <h2>Morgonmejl</h2>
-      <label class="switch"><input type="checkbox" data-digest-enabled> Skicka ett sammanfattande mejl till mig varje morgon</label>
-      <div class="sentence">kl <input type="time" data-digest-time aria-label="Tid för morgonmejlet"></div>
-      <div class="hint" style="margin:0">Överst en kort sammanfattning från Claude, därefter de senaste rapporterna i sin helhet från jobben där "Ta med i morgonmejlet" är ibockat (alla påslagna jobb om inget är ibockat). Mejlet skickas till dig själv från ditt privata Gmail-konto. Mejlet väntar in jobb som fortfarande körs, så det räcker att lägga tiden några minuter efter att jobben startar.</div>
-      <div class="formactions"><button type="button" data-digest-now>Skicka nu</button></div>
+      <h2>Morgonsammanfattning</h2>
+      <label class="switch"><input type="checkbox" data-digest-enabled> Gör en sammanfattning varje morgon</label>
+      <div class="sentence">kl <input type="time" data-digest-time aria-label="Tid för morgonsammanfattningen"></div>
+      <label class="switch"><input type="checkbox" data-digest-email> Skicka den också som mejl till mig</label>
+      <div class="hint" style="margin:0">Claude sammanfattar de senaste rapporterna från jobben där "Ta med i morgonsammanfattningen" är ibockat (alla påslagna jobb om inget är ibockat) och länkar till dem. Sammanfattningen visas överst på Översikten och på en egen sida per dag (#/morgon/ÅÅÅÅ-MM-DD). Mejlet skickas till dig själv från ditt privata Gmail-konto. Sammanfattningen väntar in jobb som fortfarande körs, så det räcker att lägga tiden några minuter efter att jobben startar.</div>
+      <div class="formactions"><button type="button" data-digest-now>Gör nu</button></div>
     </div>
     <div class="card">
       <h2>Det här läggs först i varje prompt</h2>
@@ -420,8 +421,8 @@
       <div class="hint" style="margin:0">Läsa är säkrast. Välj "Läsa + skriva" bara om jobbet ska skicka, posta eller ändra något.</div>
     </section>
     <section class="card">
-      <h2>Morgonmejl</h2>
-      <label class="switch"><input type="checkbox" data-digest> Ta med jobbets senaste rapport i morgonmejlet</label>
+      <h2>Morgonsammanfattning</h2>
+      <label class="switch"><input type="checkbox" data-digest> Ta med jobbets senaste rapport i morgonsammanfattningen</label>
       <div class="hint" style="margin:0">Morgonmejlet innehåller en kort sammanfattning och därefter rapporterna i sin helhet. Är inget jobb markerat tas alla påslagna jobb med. Tid och på/av ställer du in under Min profil.</div>
     </section>
     <section class="card">
@@ -749,6 +750,7 @@ function parseRoute() {
   const p = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
   if (p[0] === 'new') return { view: 'new' };
   if (p[0] === 'profile') return { view: 'profile' };
+  if (p[0] === 'morgon' && /^\d{4}-\d{2}-\d{2}$/.test(p[1] || '')) return { view: 'morning', date: p[1] };
   if (p[0] === 'lokalt' && p.length === 4) return { view: 'local', org: p[1], date: p[2], kind: p[3] };
   if (p[0] === 'task' && p[1]) return { view: 'task', name: p[1], tab: TABS.some(x => x[0] === p[2]) ? p[2] : 'results' };
   return { view: 'overview' };
@@ -773,8 +775,30 @@ function render() {
   if (route.view === 'new') return renderSettings(document.getElementById('main'), null);
   if (route.view === 'task') return renderTask();
   if (route.view === 'local') return renderLocal();
+  if (route.view === 'morning') return renderMorning();
   renderOverview();
   Promise.all([loadPlan(), loadNow()]).then(() => { if (route.view === 'overview') renderOverview(true); });
+}
+
+// ---------- morgonsammanfattningen ----------
+// En egen sida per dag (#/morgon/ÅÅÅÅ-MM-DD), som Översikten länkar till. Äldre dagar har rapporterna i
+// sin helhet under "# Rapporterna"; de visas också här.
+
+async function renderMorning() {
+  const { date } = route;
+  const main = document.getElementById('main');
+  const day = new Date(`${date}T12:00:00`);
+  const step = n => { const d = new Date(day); d.setDate(d.getDate() + n); return `#/morgon/${isoDay(d)}`; };
+  const page = body => main.replaceChildren(el('div', { class: 'page' },
+    el('div', { class: 'crumbs' }, el('a', { href: '#/' }, 'Översikt'), el('span', { 'aria-hidden': 'true' }, '/'),
+      el('span', {}, `Morgonsammanfattning ${date}`)),
+    el('section', { class: 'card' }, body),
+    el('p', { class: 'muted' }, el('a', { href: step(-1) }, '← Dagen före'), ' · ', el('a', { href: step(1) }, 'Dagen efter →'))));
+  page(el('p', { class: 'muted' }, 'Hämtar …'));
+  const d = await call('GET', `/digest/${date}`).catch(() => null);
+  if (route.view !== 'morning' || route.date !== date) return;
+  page(d?.markdown ? el('div', { class: 'md', html: md(d.markdown) })
+    : el('p', { class: 'muted' }, d?.status === 'running' ? 'Sammanfattningen görs just nu.' : 'Ingen sammanfattning för den här dagen.'));
 }
 
 // ---------- lokal sammanfattning ----------
@@ -789,7 +813,7 @@ async function renderLocal() {
     el('div', { class: 'crumbs' }, el('a', { href: '#/' }, 'Översikt'), el('span', { 'aria-hidden': 'true' }, '/'), el('span', {}, title)),
     el('section', { class: 'card' }, body)));
   if (window.cloudCall) return page(el('p', { class: 'muted' },
-    `${org} får bara läsas på Macen (compliance). Öppna länken i morgonmejlet på Macen.`));
+    `${org} får bara läsas på Macen (compliance). Öppna länken på Macen.`));
   page(el('p', { class: 'muted' }, 'Hämtar …'));
   try {
     const text = await call('GET', `/local/${enc(org)}/${enc(date)}/${enc(kind)}`);
@@ -974,7 +998,7 @@ function nowSection(now) {
   if (tab === 'morgon') {
     const m = today?.markdown || '';
     const cut = m.indexOf('\n# Rapporterna');
-    body = !m ? el('p', { class: 'muted' }, today?.status === 'running' ? 'Morgonmejlet görs just nu.' : 'Inget morgonmejl i dag än.')
+    body = !m ? el('p', { class: 'muted' }, today?.status === 'running' ? 'Morgonsammanfattningen görs just nu.' : 'Ingen morgonsammanfattning i dag än.')
       : el('div', {}, el('div', { class: 'md', html: md(nowAll || cut < 0 ? m : m.slice(0, cut)) }),
         cut >= 0 ? el('button', { type: 'button', onclick: () => { nowAll = !nowAll; renderOverview(); } },
           nowAll ? 'Dölj rapporterna' : 'Visa rapporterna') : null);
@@ -985,7 +1009,8 @@ function nowSection(now) {
   const seg = el('span', { class: 'seg', role: 'group', 'aria-label': 'Visa' },
     ...[['morgon', 'Morgon'], ['kvall', 'Kväll']].map(([k, label]) => el('button', {
       type: 'button', 'aria-pressed': String(tab === k), onclick: () => { nowTab = k; renderOverview(); } }, label)));
-  const more = tab === 'kvall' && evening ? el('a', { href: taskHref(evening.task), class: 'more' }, 'Hela rapporten') : null;
+  const more = tab === 'kvall' ? (evening ? el('a', { href: taskHref(evening.task), class: 'more' }, 'Hela rapporten') : null)
+    : el('a', { href: `#/morgon/${isoDay(now)}`, class: 'more' }, 'Öppna sidan');
   return el('section', { class: 'card current', 'aria-labelledby': 'now-h' },
     el('div', { class: 'planhead' }, el('h2', { id: 'now-h' }, 'Aktuellt'), seg, el('span', { class: 'spacer' }), more),
     ...local, el('div', { class: 'body' }, body));
@@ -1472,10 +1497,11 @@ async function renderProfile() {
   const digest = data.profile?.digest || {};
   q('[data-digest-enabled]').checked = !!digest.enabled;
   q('[data-digest-time]').value = digest.time || '07:30';
-  main.querySelectorAll('[data-digest-enabled], [data-digest-time]').forEach(i => i.addEventListener('input', () => { dirty = true; }));
+  q('[data-digest-email]').checked = digest.email === true;
+  main.querySelectorAll('[data-digest-enabled], [data-digest-time], [data-digest-email]').forEach(i => i.addEventListener('input', () => { dirty = true; }));
   q('[data-digest-now]').onclick = async e => {
     const btn = e.currentTarget; btn.disabled = true;
-    try { await call('POST', '/digest'); toast('Morgonmejlet skickas om någon minut'); }
+    try { await call('POST', '/digest'); toast('Sammanfattningen är klar om någon minut'); }
     catch (err) { toast(err.message, true); }
     btn.disabled = false;
   };
@@ -1495,7 +1521,7 @@ async function renderProfile() {
   q('[data-save]').onclick = async e => {
     const btn = e.currentTarget; btn.disabled = true;
     try {
-      const p = { ...read(), digest: { enabled: q('[data-digest-enabled]').checked, time: q('[data-digest-time]').value } };
+      const p = { ...read(), digest: { enabled: q('[data-digest-enabled]').checked, email: q('[data-digest-email]').checked, time: q('[data-digest-time]').value } };
       await call('PUT', '/profile', p);
       dirty = false;
       firstName = (p.name || '').split(/\s+/)[0];

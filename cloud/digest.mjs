@@ -5,7 +5,8 @@
 //     kalendern, bara läsbehörighet) och skriva en sammanfattning av rapporterna tillsammans; under
 //     den länkar mejlet till rapporterna i webbappen i stället för att upprepa dem. Punkter som
 //     redan är gjorda bockas av, även i webbappen.
-//  3. sparar mejlet i digests/<datum> och ber API-tjänsten skicka det (cloud/api.mjs,
+//  3. sparar sammanfattningen i digests/<datum>, där appen visar den (Översikten och #/morgon/<datum>).
+//     Bara om profilen har digest.email: true ber den API-tjänsten skicka den som mejl (cloud/api.mjs,
 //     cloud/mail.mjs); den skickar bara till ägaren och har den enda Gmail-token som kan skicka
 
 import { spawn } from 'node:child_process';
@@ -157,13 +158,13 @@ try {
   // ---------- skicka ----------
   // Fast prefix gör det lätt att filtrera mejlen till en egen etikett i Gmail
   const subject = `[Local Automation] Morgonmejl ${date} (${now.toLocaleDateString('sv-SE', { weekday: 'long' })})`;
-  const link = APP_URL ? `\n\n[Öppna Local Automation](${APP_URL}) för att bocka av punkterna.` : '';
+  const link = APP_URL ? `\n\n[Öppna sidan i Local Automation](${APP_URL}#/morgon/${date}) för att bocka av punkterna.` : '';
   await ref.set({
     status: 'ready', subject, markdown: markdown + link, sources, error: null, log: log.slice(-20_000),
     updatedAt: FieldValue.serverTimestamp(),
   }, { merge: true });
-  await requestSend();
-  console.log(`skickat: ${subject}`);
+  if (rawProfile.digest?.email === true) { await requestSend(); console.log(`skickat: ${subject}`); }
+  else console.log(`klar (inget mejl, visas i appen): ${APP_URL}#/morgon/${date}`);
   process.exit(0);
 } catch (e) {
   console.error(e);

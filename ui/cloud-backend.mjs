@@ -255,7 +255,7 @@ export async function cloudApi(method, parts, url, body) {
       github: str(body.github),
       timezone: str(body.timezone),
       notes: str(body.notes).slice(0, 4000),
-      digest: { enabled: !!body.digest?.enabled, time: TIME_RE.test(body.digest?.time || '') ? body.digest.time : '07:30' },
+      digest: { enabled: !!body.digest?.enabled, email: !!body.digest?.email, time: TIME_RE.test(body.digest?.time || '') ? body.digest.time : '07:30' },
       updatedAt: true,
     }] }]);
     await sync();

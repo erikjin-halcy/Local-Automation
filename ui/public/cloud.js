@@ -187,7 +187,7 @@ if (window.CLOUD_MODE) {
         github: str(body.github),
         timezone: str(body.timezone),
         notes: str(body.notes).slice(0, 4000),
-        digest: { enabled: !!body.digest?.enabled, time: /^([01]\d|2[0-3]):[0-5]\d$/.test(body.digest?.time || '') ? body.digest.time : '07:30' },
+        digest: { enabled: !!body.digest?.enabled, email: !!body.digest?.email, time: /^([01]\d|2[0-3]):[0-5]\d$/.test(body.digest?.time || '') ? body.digest.time : '07:30' },
         updatedAt: F.serverTimestamp(),
       });
       if (store.agent?.mode === 'cloud') await sync();
